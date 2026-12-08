@@ -104,67 +104,70 @@ void main(){
     }
 
 
-    uint8_t bpf_output = 0;
-    set_register(CH_0_BPE_CTRL, BPE_CTRL_CH_EN_REG_OFFSET, (1<<bpf_output));
-
-
-    uint8_t ibias_selection_b = 3;
-    set_register(CH_0_BPE_CTRL,BPE_CTRL_IBIAS_SEL_REG_OFFSET, (1<<ibias_selection_b)-1);
-
-    printf("Channel enable: %d\tCurrent selected:%d\n", (1<<bpf_output), (1<<ibias_selection_b)-1);
-
-
-    uint8_t clk_div_divider = 100;
-    uint8_t clk_div_enable = 1;
-    uint8_t clk_div_change_freq = 1;
-
-    // By default the clock of the BPE is /100 the system clock, but let's force it just in case
-    set_register(CH_0_BPE_CLOCK_DIVIDER, PGM_CLOCK_DIVIDER_DIVIDER_REG_OFFSET,clk_div_divider);
-    // Enable the frequency division
-    set_register(CH_0_BPE_CLOCK_DIVIDER, PGM_CLOCK_DIVIDER_ENABLE_REG_OFFSET,clk_div_enable);
-    // Set the frequency divider set above as valid so its taken by the programmable clock divider
-    set_register(CH_0,CHANNEL_MULTIPATH_BPE_CHANGE_FREQ_REG_OFFSET, clk_div_change_freq);
-
-    printf("Clock divider -- Divider: %d\tenable: %d\tchange freq: %d\n",clk_div_divider, clk_div_enable, clk_div_change_freq);
-
-
-    uint8_t pwm_clk_period_cc = 100;
-    uint8_t pwm_0_h_cc = 40;
-    uint8_t pwm_0_l_cc = pwm_clk_period_cc - pwm_0_h_cc;
-    uint8_t pwm_1_h_cc = 1;
-    uint8_t pwm_1_l_cc = pwm_clk_period_cc - pwm_1_h_cc;
-    uint8_t pwm_2_h_cc = 10;
-    uint8_t pwm_2_l_cc = pwm_clk_period_cc - pwm_2_h_cc;
-    uint8_t pwm_3_h_cc = 10;
-    uint8_t pwm_3_l_cc = pwm_clk_period_cc - pwm_3_h_cc;
-
-    // CONFIGURE THE PWMs TO DIFFERENT FREQUENCIES AND DUTY CYCLES
-    // The L(ow) + H(igh) should add up to 100, because the system clock is 1MHz and we want the clock to be 10kHz.
-    set_register(CH_0_BPE_PWM_0,PWM_H_CC_REG_OFFSET, pwm_0_h_cc );
-    set_register(CH_0_BPE_PWM_0,PWM_L_CC_REG_OFFSET, pwm_0_l_cc );
-
-    set_register(CH_0_BPE_PWM_1,PWM_H_CC_REG_OFFSET, pwm_1_h_cc );
-    set_register(CH_0_BPE_PWM_1,PWM_L_CC_REG_OFFSET, pwm_1_l_cc );
-
-    set_register(CH_0_BPE_PWM_2,PWM_H_CC_REG_OFFSET, pwm_2_h_cc );
-    set_register(CH_0_BPE_PWM_2,PWM_L_CC_REG_OFFSET, pwm_2_l_cc );
-
-    set_register(CH_0_BPE_PWM_3,PWM_H_CC_REG_OFFSET, pwm_3_h_cc );
-    set_register(CH_0_BPE_PWM_3,PWM_L_CC_REG_OFFSET, pwm_3_l_cc );
-
-    printf("Duties: (0,%dpc) (1,%dpc) (2,%dpc) (3,%dpc)\n", pwm_0_h_cc, pwm_1_h_cc, pwm_2_h_cc, pwm_3_h_cc );
-
-    // ENABLE THE PWMs
-    set_register(CH_0,CHANNEL_MULTIPATH_PWM_EN_REG_OFFSET, 0b0000);
-    set_register(CH_0,CHANNEL_MULTIPATH_PWM_EN_REG_OFFSET, 0b1111);
-
-    _writestr("PWMs enabled\n");
+    uint8_t bpf_outputs[]   = {0b1, 0b10, 0b100, 0b1000, 0b10000, 0b100000};
+    uint8_t ibias_sels[]    = {0b1, 0b11, 0b111, 0b1111, 0b11111, 0b111111};
 
     while(1){
-        wait_n(1000000);
-        _writestr(".");
-    }
+        for( uint8_t i=0; i<sizeof(bpf_outputs); i++ ){
+            uint8_t bpf_output = bpf_outputs[i];
+            for( uint8_t j=0; j<sizeof(ibias_sels); j++ ){
+                uint8_t ibias_sel = ibias_sels[j];
+                set_register(CH_0_BPE_CTRL, BPE_CTRL_CH_EN_REG_OFFSET, bpf_output);
+                set_register(CH_0_BPE_CTRL,BPE_CTRL_IBIAS_SEL_REG_OFFSET, ibias_sel);
+                printf("Channel enable: %d\tCurrent selected:%d\n", bpf_output, ibias_sel);
 
+                // Clock frequency and duty cycles
+                uint8_t clk_div_divider     = 100;
+                uint8_t pwm_clk_period_cc   = 100;
+                uint8_t pwm_0_h_cc          = 40;
+                uint8_t pwm_1_h_cc          = 1;
+                uint8_t pwm_2_h_cc          = 10;
+                uint8_t pwm_3_h_cc          = 10;
+
+
+                uint8_t clk_div_enable = 1;
+                uint8_t clk_div_change_freq = 1;
+                // By default the clock of the BPE is /100 the system clock, but let's force it just in case
+                set_register(CH_0_BPE_CLOCK_DIVIDER, PGM_CLOCK_DIVIDER_DIVIDER_REG_OFFSET,clk_div_divider);
+                // Enable the frequency division
+                set_register(CH_0_BPE_CLOCK_DIVIDER, PGM_CLOCK_DIVIDER_ENABLE_REG_OFFSET,clk_div_enable);
+                // Set the frequency divider set above as valid so its taken by the programmable clock divider
+                set_register(CH_0,CHANNEL_MULTIPATH_BPE_CHANGE_FREQ_REG_OFFSET, clk_div_change_freq);
+
+                printf("Clock divider -- Divider: %d\tenable: %d\tchange freq: %d\n",clk_div_divider, clk_div_enable, clk_div_change_freq);
+
+                uint8_t pwm_0_l_cc = pwm_clk_period_cc - pwm_0_h_cc;
+                uint8_t pwm_1_l_cc = pwm_clk_period_cc - pwm_1_h_cc;
+                uint8_t pwm_2_l_cc = pwm_clk_period_cc - pwm_2_h_cc;
+                uint8_t pwm_3_l_cc = pwm_clk_period_cc - pwm_3_h_cc;
+
+                // CONFIGURE THE PWMs TO DIFFERENT FREQUENCIES AND DUTY CYCLES
+                // The L(ow) + H(igh) should add up to 100, because the system clock is 1MHz and we want the clock to be 10kHz.
+                set_register(CH_0_BPE_PWM_0,PWM_H_CC_REG_OFFSET, pwm_0_h_cc );
+                set_register(CH_0_BPE_PWM_0,PWM_L_CC_REG_OFFSET, pwm_0_l_cc );
+
+                set_register(CH_0_BPE_PWM_1,PWM_H_CC_REG_OFFSET, pwm_1_h_cc );
+                set_register(CH_0_BPE_PWM_1,PWM_L_CC_REG_OFFSET, pwm_1_l_cc );
+
+                set_register(CH_0_BPE_PWM_2,PWM_H_CC_REG_OFFSET, pwm_2_h_cc );
+                set_register(CH_0_BPE_PWM_2,PWM_L_CC_REG_OFFSET, pwm_2_l_cc );
+
+                set_register(CH_0_BPE_PWM_3,PWM_H_CC_REG_OFFSET, pwm_3_h_cc );
+                set_register(CH_0_BPE_PWM_3,PWM_L_CC_REG_OFFSET, pwm_3_l_cc );
+
+                printf("Duties: (0,%dpc) (1,%dpc) (2,%dpc) (3,%dpc)\n", pwm_0_h_cc, pwm_1_h_cc, pwm_2_h_cc, pwm_3_h_cc );
+
+                // ENABLE THE PWMs
+                set_register(CH_0,CHANNEL_MULTIPATH_PWM_EN_REG_OFFSET, 0b0000);
+                set_register(CH_0,CHANNEL_MULTIPATH_PWM_EN_REG_OFFSET, 0b1111);
+
+                _writestr("PWMs enabled\n");
+                wait_n(2000000);
+
+            }
+        }
+
+    }
     _writestr("how the hell did i end up here?");
     return -1;
 }

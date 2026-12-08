@@ -35,7 +35,7 @@ transcipt
 *.wlf
 
 # User-specific files
-private/
+.private/
 .vscode/
 .Xil/
 *.txt
