@@ -7,6 +7,7 @@
 #include "cheep_peripherals_regs.h"
 #include "channel_multipath_regs.h"
 #include "pgm_clock_divider_regs.h"
+#include "BPE_ctrl_regs.h"
 #include "VCO_counter_regs.h"
 #include "pad_control_regs.h"
 #include "SES_filter_regs.h"
@@ -52,6 +53,7 @@ static inline int32_t get_register( peripheral, register_offset ){
 }
 
 static inline void set_all_dmux(dmux_sel_t dmux_sel ){
+    set_register(CHEEP_PERIPHERALS, CHEEP_PERIPHERALS_DMUX_CPU_SEL_REG_OFFSET, 1);
     set_register(PAD_CONTROL_START_ADDRESS, PAD_CONTROL_PAD_MUX_DMUX_IO_0_REG_OFFSET, dmux_sel); // This will be communicated to the testbench
     set_register(PAD_CONTROL_START_ADDRESS, PAD_CONTROL_PAD_MUX_DMUX_IO_1_REG_OFFSET, dmux_sel);
     set_register(PAD_CONTROL_START_ADDRESS, PAD_CONTROL_PAD_MUX_DMUX_IO_2_REG_OFFSET, dmux_sel);
@@ -79,60 +81,84 @@ void dma_intr_handler_trans_done(uint8_t channel){
 
 void main(){
 
-    static int16_t ch_data[CHANNELS_N][DATA_LENGTH_N];
-    static int32_t funneled_data[CHANNELS_N*DATA_LENGTH_N];
-    static int32_t lc_rec_data[DATA_LC_LENGTH_N];
-    static int32_t lc_rec_time[DATA_LC_LENGTH_N];
-    static uint8_t ch_data_idx[CHANNELS_N];
-    static uint8_t ch_idx = 0;
-    static int32_t ch_offset[] = {CH_0, CH_1, CH_2, CH_3, CH_4};
-    static uint8_t finished = 0;
-    static int32_t data = 0;
+    _writestr("\n========================\n");
+    _writestr("\nstarting BPE bring-up\n");
 
-    _writestr("live\n");
+    _writestr("Set all dMUX to BPE mode\n");
+    set_all_dmux(dmux_PWM);
 
-    /**********************************************************************************
-     * PWM
-     ***********************************************************************************/
-   _writestr("starting BPE tests\n");
+        // Enable the DUT
+        _writestr("Enable the BPE\n");
+        set_register(CH_0, CHANNEL_MULTIPATH_BPE_EN_REG_OFFSET, 1);
 
-   // By default the clock of the BPE is /100 the system clock, but let's force it just in case
-   set_register(CH_0_BPE_CLOCK_DIVIDER, PGM_CLOCK_DIVIDER_DIVIDER_REG_OFFSET,100);
-   // Enable the frequency division
-   set_register(CH_0_BPE_CLOCK_DIVIDER, PGM_CLOCK_DIVIDER_ENABLE_REG_OFFSET,1);
-   // Set the frequency divider set above as valid so its taken by the programmable clock divider
-   set_register(CH_0,CHANNEL_MULTIPATH_BPE_CHANGE_FREQ_REG_OFFSET, 1);
 
-   // CONFIGURE THE PWMs TO DIFFERENT FREQUENCIES AND DUTY CYCLES
-   // The L(ow) + H(igh) should add up to 100, because the system clock is 1MHz and we want the clock to be 10kHz.
-   set_register(CH_0_BPE_PWM_0,PWM_L_CC_REG_OFFSET, 60);
-   set_register(CH_0_BPE_PWM_0,PWM_H_CC_REG_OFFSET, 40);
+    uint8_t connect_internally = 1;
 
-   set_register(CH_0_BPE_PWM_1,PWM_L_CC_REG_OFFSET, 99);
-   set_register(CH_0_BPE_PWM_1,PWM_H_CC_REG_OFFSET, 1);
+    if(connect_internally){
+        // Connect the BPE and PWM filter internally so there is no need for the dMUX
+        _writestr("BPE connected INTERNALLY to the PWM\n");
+        set_register(CH_0,CHANNEL_MULTIPATH_BPE_CONNECT_INTERNALLY_REG_OFFSET, 1);
+    } else {
+        _writestr("BPE connected EXTERNALLY to the PWM\n");
+        set_register(CH_0,CHANNEL_MULTIPATH_BPE_CONNECT_INTERNALLY_REG_OFFSET, 0);
+    }
 
-   set_register(CH_0_BPE_PWM_2,PWM_L_CC_REG_OFFSET, 90);
-   set_register(CH_0_BPE_PWM_2,PWM_H_CC_REG_OFFSET, 10);
 
-   set_register(CH_0_BPE_PWM_3,PWM_L_CC_REG_OFFSET, 90);
-   set_register(CH_0_BPE_PWM_3,PWM_H_CC_REG_OFFSET, 10);
+    uint8_t bpf_output = 0;
+    set_register(CH_0_BPE_CTRL, BPE_CTRL_CH_EN_REG_OFFSET, (1<<bpf_output));
 
-   // ENABLE THE PWMs
-   set_register(CH_0,CHANNEL_MULTIPATH_PWM_EN_REG_OFFSET, 0b1111);
 
-   _writestr("PWMs enabled\n");
-   wait();
+    uint8_t ibias_selection_b = 3;
+    set_register(CH_0_BPE_CTRL,BPE_CTRL_IBIAS_SEL_REG_OFFSET, (1<<ibias_selection_b)-1);
 
-   _writestr("starting BPE tests\n");
+    printf("Channel enable: %d\tCurrent selected:%d\n", (1<<bpf_output), (1<<ibias_selection_b)-1);
 
-    // Connect the PWMs internally to the BPE, so the dMUX is free to do other things
-    set_register(CH_0,CHANNEL_MULTIPATH_BPE_CONNECT_INTERNALLY_REG_OFFSET, 1);
 
-    wait();
+    uint8_t clk_div_divider = 100;
+    uint8_t clk_div_enable = 1;
+    uint8_t clk_div_change_freq = 1;
 
-    // Should be enabled by default, but just in case
-    set_register(CH_0,CHANNEL_MULTIPATH_BPE_EN_REG_OFFSET, 1);
+    // By default the clock of the BPE is /100 the system clock, but let's force it just in case
+    set_register(CH_0_BPE_CLOCK_DIVIDER, PGM_CLOCK_DIVIDER_DIVIDER_REG_OFFSET,clk_div_divider);
+    // Enable the frequency division
+    set_register(CH_0_BPE_CLOCK_DIVIDER, PGM_CLOCK_DIVIDER_ENABLE_REG_OFFSET,clk_div_enable);
+    // Set the frequency divider set above as valid so its taken by the programmable clock divider
+    set_register(CH_0,CHANNEL_MULTIPATH_BPE_CHANGE_FREQ_REG_OFFSET, clk_div_change_freq);
 
+    printf("Clock divider -- Divider: %d\tenable: %d\tchange freq: %d\n",clk_div_divider, clk_div_enable, clk_div_change_freq);
+
+
+    uint8_t pwm_clk_period_cc = 100;
+    uint8_t pwm_0_h_cc = 40;
+    uint8_t pwm_0_l_cc = pwm_clk_period_cc - pwm_0_h_cc;
+    uint8_t pwm_1_h_cc = 1;
+    uint8_t pwm_1_l_cc = pwm_clk_period_cc - pwm_1_h_cc;
+    uint8_t pwm_2_h_cc = 10;
+    uint8_t pwm_2_l_cc = pwm_clk_period_cc - pwm_2_h_cc;
+    uint8_t pwm_3_h_cc = 10;
+    uint8_t pwm_3_l_cc = pwm_clk_period_cc - pwm_3_h_cc;
+
+    // CONFIGURE THE PWMs TO DIFFERENT FREQUENCIES AND DUTY CYCLES
+    // The L(ow) + H(igh) should add up to 100, because the system clock is 1MHz and we want the clock to be 10kHz.
+    set_register(CH_0_BPE_PWM_0,PWM_H_CC_REG_OFFSET, pwm_0_h_cc );
+    set_register(CH_0_BPE_PWM_0,PWM_L_CC_REG_OFFSET, pwm_0_l_cc );
+
+    set_register(CH_0_BPE_PWM_1,PWM_H_CC_REG_OFFSET, pwm_1_h_cc );
+    set_register(CH_0_BPE_PWM_1,PWM_L_CC_REG_OFFSET, pwm_1_l_cc );
+
+    set_register(CH_0_BPE_PWM_2,PWM_H_CC_REG_OFFSET, pwm_2_h_cc );
+    set_register(CH_0_BPE_PWM_2,PWM_L_CC_REG_OFFSET, pwm_2_l_cc );
+
+    set_register(CH_0_BPE_PWM_3,PWM_H_CC_REG_OFFSET, pwm_3_h_cc );
+    set_register(CH_0_BPE_PWM_3,PWM_L_CC_REG_OFFSET, pwm_3_l_cc );
+
+    printf("Duties: (0,%dpc) (1,%dpc) (2,%dpc) (3,%dpc)\n", pwm_0_h_cc, pwm_1_h_cc, pwm_2_h_cc, pwm_3_h_cc );
+
+    // ENABLE THE PWMs
+    set_register(CH_0,CHANNEL_MULTIPATH_PWM_EN_REG_OFFSET, 0b0000);
+    set_register(CH_0,CHANNEL_MULTIPATH_PWM_EN_REG_OFFSET, 0b1111);
+
+    _writestr("PWMs enabled\n");
 
     while(1){
         wait_n(1000000);
