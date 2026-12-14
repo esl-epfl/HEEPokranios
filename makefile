@@ -481,6 +481,11 @@ jtag_build:
 board_freq:
 	( cd scripts/asic; python3 board_set_pll_freq.py $(PLL_FREQ); cd -)
 
+## Board GUI: connect (board_freq + jtag_open), build+run apps over JTAG, OpenOCD and UART consoles
+.PHONY: gui
+gui:
+	python3 scripts/asic/heepokranios_gui.py
+
 ## @section Cleaning
 
 ## Clean build directory
