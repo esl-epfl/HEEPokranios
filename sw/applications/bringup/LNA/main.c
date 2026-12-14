@@ -39,7 +39,8 @@ typedef enum{
     dmux_VCO = 2,
     dmux_LC  = 3,
     dmux_BYTE = 4,
-    dmux_GPIO = 5,
+    dmux_OTHERS = 5,
+    dmux_GPIO = 6,
 } dmux_sel_t;
 
 volatile int32_t transactions_intr_flag = 0;
@@ -78,6 +79,20 @@ void dma_intr_handler_trans_done(uint8_t channel){
     transactions_intr_flag ++;
 }
 
+#define CH 1
+#if CH == 0
+    #define CHANNEL CH_0
+    #define CTRL CH_0_LNA_CTRL
+#elif CH == 1
+    #define CHANNEL CH_1
+    #define CTRL CH_1_LNA_CTRL
+#elif CH == 3
+    #define CHANNEL CH_3
+    #define CTRL CH_3_LNA_CTRL
+#else
+    #error "No such LNA"
+#endif
+
 void main(){
 
     _writestr("live\n");
@@ -88,22 +103,26 @@ void main(){
    _writestr("starting LNA bring-up\n");
 
     // Enable the LNA
-   set_register(CH_0, CHANNEL_MULTIPATH_LNA_EN_REG_OFFSET, 0);
+   set_register(CHANNEL, CHANNEL_MULTIPATH_LNA_EN_REG_OFFSET, 0);
 
+   uint8_t enable = 0;
+   uint8_t pres_n = 8;
+   uint8_t gain_n = 4;
+   uint8_t cutoff_n = 4;
 
-    uint8_t pres_n = 8;
-    uint8_t gain_n = 4;
-    uint8_t cutoff_n = 4;
-
-    while(1){
-        for( uint8_t pres = 0; pres < pres_n; pres++){
-            for( uint8_t gain = 0; gain < gain_n; gain++){
-                for( uint8_t cutoff = 0; cutoff < cutoff_n; cutoff++){
-                    wait_n(2000000);
-                    printf("Trying: PR %d\tGAIN:%d\tCUTOFF:%d\n", pres, gain, cutoff);
-                    set_register(CH_0_LNA_CTRL, LNA_CTRL_PR_REG_OFFSET,         pres  );
-                    set_register(CH_0_LNA_CTRL, LNA_CTRL_GAIN_REG_OFFSET,       gain   );
-                    set_register(CH_0_LNA_CTRL, LNA_CTRL_CUTOFF_REG_OFFSET,     cutoff );
+   while(1){
+       for( uint8_t en = 0; en < 2; en++){
+            en = enable;
+           for( uint8_t pres = 0; pres < pres_n; pres++){
+               for( uint8_t gain = 0; gain < gain_n; gain++){
+                   for( uint8_t cutoff = 0; cutoff < cutoff_n; cutoff++){
+                       wait_n(2000000);
+                       printf("Channel: %d, EN: %d\tPR %d\tGAIN:%d\tCUTOFF:%d\n", CH, en, pres, gain, cutoff);
+                        set_register(CHANNEL, CHANNEL_MULTIPATH_LNA_EN_REG_OFFSET,  en      );
+                        set_register(CTRL, LNA_CTRL_PR_REG_OFFSET,         pres    );
+                        set_register(CTRL, LNA_CTRL_GAIN_REG_OFFSET,       gain    );
+                        set_register(CTRL, LNA_CTRL_CUTOFF_REG_OFFSET,     cutoff  );
+                    }
                 }
             }
         }

@@ -38,7 +38,8 @@ typedef enum{
     dmux_VCO = 2,
     dmux_LC  = 3,
     dmux_BYTE = 4,
-    dmux_GPIO = 5,
+    dmux_OTHERS = 5,
+    dmux_GPIO = 6,
 } dmux_sel_t;
 
 volatile int32_t transactions_intr_flag = 0;

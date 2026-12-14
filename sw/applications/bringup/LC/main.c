@@ -38,7 +38,8 @@ typedef enum{
     dmux_VCO = 2,
     dmux_LC  = 3,
     dmux_BYTE = 4,
-    dmux_GPIO = 5,
+    dmux_OTHERS = 5,
+    dmux_GPIO = 6,
 } dmux_sel_t;
 
 volatile int32_t transactions_intr_flag = 0;
@@ -79,46 +80,63 @@ void dma_intr_handler_trans_done(uint8_t channel){
     transactions_intr_flag ++;
 }
 
-#define BUFFER_SIZE_HW 128
-static uint16_t data_buffer[BUFFER_SIZE_HW];
+#define CH 3
+#if CH == 2
+    #define CHANNEL CH_2
+    #define CTRL CH_2_LC_CTRL
+#elif CH == 3
+    #define CHANNEL CH_3
+    #define CTRL CH_3_LC_CTRL
+#elif CH == 4
+    #define CHANNEL CH_4
+    #define CTRL CH_4_LC_CTRL
+#else
+    #error "No such LNA"
+#endif
 
 
-#define CHANNEL CH_3
+#define TEST_DISCHARGE 0
 
 void main(){
 
    _writestr("starting LC bring-up (channel 3)\n");
 
-   _writestr("Cleaning input buffer\n");
-   for(int i =0; i < BUFFER_SIZE_HW; i++) data_buffer[i]=0;
-
-   // Set the dMUX 0 to be the LC signals
-   _writestr("Set all dMUX to LC mode\n");
-   set_all_dmux(dmux_LC);
+   if( TEST_DISCHARGE ){
+       _writestr("Set all dMUX to OTHER to test DISCHARGE\n");
+       set_all_dmux(dmux_OTHERS);
+    } else {
+        _writestr("Set all dMUX to LC mode\n");
+        set_all_dmux(dmux_LC);
+   }
 
    // Enable the DUT
    _writestr("Enable the LC\n");
-   set_register(CH_3,CHANNEL_MULTIPATH_LC_EN_REG_OFFSET, 1 );
+   set_register(CHANNEL,CHANNEL_MULTIPATH_LC_EN_REG_OFFSET, 1 );
     // Set the output buffer to not get data from any of the ADCs
-    set_register(CH_3,CHANNEL_MULTIPATH_DATA_SOURCE_SEL_REG_OFFSET, source_None );
-
-    set_register( CH_3_LC_CTRL, LC_CTRL_LVL_WIDTH_SEL_REG_OFFSET, 4);
-    set_register( CH_3_LC_CTRL, LC_CTRL_DIR_WIDTH_SEL_REG_OFFSET, 0);
-    set_register( CH_3_LC_CTRL, LC_CTRL_CAP_SEL_REG_OFFSET, 1);
-
+    set_register(CHANNEL,CHANNEL_MULTIPATH_DATA_SOURCE_SEL_REG_OFFSET, source_None );
 
     _writestr("Testing LC configurations...\n");
-    for(  uint8_t width = 0; width< 5; width++){
-        for(  uint8_t dir = 0; dir< 5; dir++){
-            for(  uint8_t cap = 0; cap<4; cap++){
-                wait_n(2000000);
-                printf("Trying: width %d\tdir:%d\tcaps:%d\n", width, dir, cap);
-                set_register( CH_3_LC_CTRL, LC_CTRL_LVL_WIDTH_SEL_REG_OFFSET, width);
-                set_register( CH_3_LC_CTRL, LC_CTRL_DIR_WIDTH_SEL_REG_OFFSET, dir);
-                set_register( CH_3_LC_CTRL, LC_CTRL_CAP_SEL_REG_OFFSET, cap);
-            }
-        }
-    }
+
+    uint8_t width   = 0b1000;
+    uint8_t dir     = 1;
+    uint8_t cap     = 0b11;
+
+    set_register( CTRL, LC_CTRL_LVL_WIDTH_SEL_REG_OFFSET, width);
+    set_register( CTRL, LC_CTRL_DIR_WIDTH_SEL_REG_OFFSET, dir);
+    set_register( CTRL, LC_CTRL_CAP_SEL_REG_OFFSET, cap);
+    printf("Channel:%d\t width %d\tdir:%d\tcaps:%d\n", CH, width, dir, cap);
+
+    // for(  uint8_t width = 0; width< 5; width++){
+    //     for(  uint8_t dir = 0; dir< 5; dir++){
+    //         for(  uint8_t cap = 0; cap<4; cap++){
+    //             wait_n(2000000);
+    //             printf("Trying: width %d\tdir:%d\tcaps:%d\n", width, dir, cap);
+    //             set_register( CTRL, LC_CTRL_LVL_WIDTH_SEL_REG_OFFSET, width);
+    //             set_register( CTRL, LC_CTRL_DIR_WIDTH_SEL_REG_OFFSET, dir);
+    //             set_register( CTRL, LC_CTRL_CAP_SEL_REG_OFFSET, cap);
+    //         }
+    //     }
+    // }
 
 
 
