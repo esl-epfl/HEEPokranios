@@ -26,7 +26,8 @@ HEEPokranios: an ASIC/FPGA SoC (based on [X-HEEP](https://github.com/esl-epfl/x-
 
 ## Vendored code
 
-- `hw/vendor/x-heep/` and `hw/vendor/analog-library/` are **hard copies** (no `.vendor.hjson` pin files), so `make vendor-update` iterates zero files and local edits there are safe — but keep them in sync with upstream manually.
+- **Never modify anything under `hw/vendor/` (or paths that resolve into it, e.g. `sw/device` is a symlink into `hw/vendor/x-heep/sw/device`) without asking the user for explicit permission first.** Prefer fixing things in project-owned files (`scripts/`, `sw/applications/`, the root `makefile`, `config/`, `.tpl` files).
+- `hw/vendor/x-heep/` and `hw/vendor/analog-library/` are **hard copies** (no `.vendor.hjson` pin files), so `make vendor-update` iterates zero files; keep them in sync with upstream manually.
 - `hw/vendor/patches/` holds patches applied to x-heep.
 
 ## Adding a peripheral

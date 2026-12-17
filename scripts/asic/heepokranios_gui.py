@@ -42,6 +42,9 @@ LOCK_FILE = os.path.join(tempfile.gettempdir(), "heepokranios_gui.pid")
 MAX_LINES = 5000
 
 RE_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+# Control chars to drop from UART text (keeps \t, \n and ESC for ANSI codes). x-heep's
+# _writestr() also sends the '\0' terminator, and Tk does not draw a line after a NUL.
+RE_CTRL = re.compile(r"[\x00-\x08\x0b-\x1a\x1c-\x1f\x7f]")
 RE_ERROR = re.compile(r"error|fail|fatal|cannot|refused|not found|no such|✗|abort", re.I)
 RE_WARN = re.compile(r"warn", re.I)
 RE_OK = re.compile(r"✅|success|listening on port 3333|\bok\b|\bpass(ed)?\b|✓|done", re.I)
@@ -479,6 +482,7 @@ class App(tk.Tk):
                 data = ser.read(256)
                 if data:
                     text = data.decode(errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+                    text = RE_CTRL.sub("", text)
                     if logf:
                         logf.write(text)
                         logf.flush()
